@@ -201,11 +201,15 @@ pre_install_packs(){
     netstat_flag=$?
     if [[ ${wget_flag} -gt 1 ]] || [[ ${killall_flag} -gt 1 ]] || [[ ${netstat_flag} -gt 6 ]];then
         echo -e "${COLOR_GREEN} Install support packs...${COLOR_END}"
-        if [ "${OS}" == 'CentOS' ]; then
-            yum install -y wget psmisc net-tools
+    if [[ "${OS}" =~ ^(CentOS|RHEL|Fedora|Rocky|AlmaLinux)$ ]]; then
+        if command -v dnf >/dev/null 2>&1; then
+            dnf install -y wget psmisc net-tools
         else
-            apt-get -y update && apt-get -y install wget psmisc net-tools
+            yum install -y wget psmisc net-tools
         fi
+    else
+        apt-get -y update && apt-get -y install wget psmisc net-tools
+    fi
     fi
 }
 # Random password
@@ -238,6 +242,7 @@ fun_getServer(){
             ;;
         *)
             program_download_url=${github_download_url}
+            choice=2
             ;;
     esac
     echo    "-----------------------------------"
@@ -258,7 +263,7 @@ fun_getVer(){
     fi
     program_latest_filename="frp_${FRPS_VER}_linux_${ARCHS}.tar.gz"
     program_latest_file_url="${program_download_url}/v${FRPS_VER}/${program_latest_filename}"
-    if [ -z "${program_latest_filename}" ]; then
+    if [ -z "${FRPS_VER}" ]; then
         echo -e "${COLOR_RED}Load network version failed!!!${COLOR_END}"
     else
         echo -e "${program_name} Latest release file ${COLOR_GREEN}${program_latest_filename}${COLOR_END}"
@@ -311,7 +316,7 @@ fun_check_port(){
     input_port=""
     port_flag="$1"
     strCheckPort="$2"
-    if [ ${strCheckPort} -ge 1 ] && [ ${strCheckPort} -le 65535 ]; then
+    if [[ "${strCheckPort}" =~ ^[0-9]+$ ]] && [ "${strCheckPort}" -ge 1 ] && [ "${strCheckPort}" -le 65535 ]; then
         checkServerPort=`netstat -ntulp | grep "\b:${strCheckPort}\b"`
         if [ -n "${checkServerPort}" ]; then
             echo ""
@@ -334,7 +339,7 @@ fun_check_number(){
     num_flag="$1"
     strMaxNum="$2"
     strCheckNum="$3"
-    if [ ${strCheckNum} -ge 1 ] && [ ${strCheckNum} -le ${strMaxNum} ]; then
+    if [[ "${strCheckNum}" =~ ^[0-9]+$ ]] && [ "${strCheckNum}" -ge 1 ] && [ "${strCheckNum}" -le "${strMaxNum}" ]; then
         input_number="${strCheckNum}"
     else
         echo "Input error! Please input correct numbers."
@@ -426,7 +431,7 @@ fun_input_kcp_bind_port(){
     echo -n -e "Please input ${program_name} ${COLOR_GREEN}kcp_bind_port${COLOR_END} [1-65535]"
     read -e -p "(Default kcp bind port: ${def_kcp_bind_port}):" input_kcp_bind_port
     [ -z "${input_kcp_bind_port}" ] && input_kcp_bind_port="${def_kcp_bind_port}"
-    fun_check_port "kcp_bind_port" "${input_kcp_bind_port}"
+    fun_check_port "kcp_bind" "${input_kcp_bind_port}"
 }
 fun_input_quic_bind_port(){
     def_quic_bind_port="${input_vhost_https_port}"
@@ -434,7 +439,7 @@ fun_input_quic_bind_port(){
     echo -n -e "Please input ${program_name} ${COLOR_GREEN}quic_bind_port${COLOR_END} [1-65535]"
     read -e -p "(Default quic bind port: ${def_quic_bind_port}):" input_quic_bind_port
     [ -z "${input_quic_bind_port}" ] && input_quic_bind_port="${def_quic_bind_port}"
-    fun_check_port "quic_bind_port" "${input_quic_bind_port}"
+    fun_check_port "quic_bind" "${input_quic_bind_port}"
 }
 fun_input_ssh_tunnel_gateway_bind_port(){
     def_ssh_tunnel_gateway_bind_port="2200"
@@ -442,7 +447,7 @@ fun_input_ssh_tunnel_gateway_bind_port(){
     echo -n -e "Please input ${program_name} ${COLOR_GREEN}sshTunnelGateway.bindPort${COLOR_END} [1-65535]"
     read -e -p "(Default ssh tunnel gateway bind port: ${def_ssh_tunnel_gateway_bind_port}):" input_ssh_tunnel_gateway_bind_port
     [ -z "${input_ssh_tunnel_gateway_bind_port}" ] && input_ssh_tunnel_gateway_bind_port="${def_ssh_tunnel_gateway_bind_port}"
-    fun_check_port "ssh_tunnel_gateway_bind_port" "${input_ssh_tunnel_gateway_bind_port}"
+    fun_check_port "ssh_tunnel_gateway_bind" "${input_ssh_tunnel_gateway_bind_port}"
 }
 pre_install_frps(){
     fun_frps
@@ -479,7 +484,7 @@ else
         fun_getVer
         echo -e ""
         echo -e "Loading You Server IP, please wait..."
-        defIP=$(curl -s https://api.ipify.org)
+        defIP=$(curl -s --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}')
         echo -e "You Server IP:${COLOR_GREEN}${defIP}${COLOR_END}"
         echo -e ""
         echo -e "————————————————————————————————————————————"
@@ -722,6 +727,11 @@ else
                             -days 3650 -nodes \
                             -subj "/CN=${defIP:-localhost}" \
                             -addext "subjectAltName=IP:${defIP:-127.0.0.1},DNS:localhost" \
+                            2>/dev/null || openssl req -x509 -newkey rsa:2048 \
+                            -keyout "${set_webserver_tls_key_file}" \
+                            -out "${set_webserver_tls_cert_file}" \
+                            -days 3650 -nodes \
+                            -subj "/CN=${defIP:-localhost}" \
                             2>/dev/null; then
                             echo -e "${COLOR_GREEN}Self-signed certificate generated successfully.${COLOR_END}"
                         else
@@ -975,7 +985,7 @@ EOF
 	
 	[ ! -x ${program_init} ] && chmod +x ${program_init}
 	
-	if [ "${OS}" == 'CentOS' ]; then
+	if [[ "${OS}" =~ ^(CentOS|RHEL|Fedora|Rocky|AlmaLinux)$ ]]; then
 		chmod +x ${program_init}
 		chkconfig --add ${program_name}
 	else
@@ -1013,7 +1023,7 @@ EOF
 	└─────────────────────────────────────────┘${COLOR_END}"
 	echo ""
 	# Remove the installed service
-    if [ "${OS}" == 'CentOS' ]; then
+    if [[ "${OS}" =~ ^(CentOS|RHEL|Fedora|Rocky|AlmaLinux)$ ]]; then
         chkconfig --del ${program_name}
     else
         update-rc.d -f ${program_name} remove
@@ -1069,23 +1079,23 @@ show_frps_info(){
     local info_tcp_mux info_max_pool info_log_level info_log_days info_log_to
     local info_kcp_port info_quic_port
 
-    info_bind_port=$(grep -E '^bindPort\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_vhost_http=$(grep -E '^vhostHTTPPort\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_vhost_https=$(grep -E '^vhostHTTPSPort\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_dashboard_port=$(grep -E '^webServer\.port\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_dashboard_user=$(grep -E '^webServer\.user\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' "')
-    info_dashboard_pwd=$(grep -E '^webServer\.password\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' "')
-    info_token=$(grep -E '^auth\.token\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' "')
-    info_subdomain=$(grep -E '^subDomainHost\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' "')
-    info_tcp_mux=$(grep -E '^transport\.tcpMux\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_max_pool=$(grep -E '^transport\.maxPoolCount\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_log_level=$(grep -E '^log\.level\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' "')
-    info_log_days=$(grep -E '^log\.maxDays\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_log_to=$(grep -E '^log\.to\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' "')
-    info_kcp_port=$(grep -E '^kcpBindPort\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_quic_port=$(grep -E '^quicBindPort\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' ')
+    info_bind_port=$(grep -E '^bindPort\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_vhost_http=$(grep -E '^vhostHTTPPort\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_vhost_https=$(grep -E '^vhostHTTPSPort\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_dashboard_port=$(grep -E '^webServer\.port\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_dashboard_user=$(grep -E '^webServer\.user\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+    info_dashboard_pwd=$(grep -E '^webServer\.password\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+    info_token=$(grep -E '^auth\.token\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+    info_subdomain=$(grep -E '^subDomainHost\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+    info_tcp_mux=$(grep -E '^transport\.tcpMux\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_max_pool=$(grep -E '^transport\.maxPoolCount\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_log_level=$(grep -E '^log\.level\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+    info_log_days=$(grep -E '^log\.maxDays\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_log_to=$(grep -E '^log\.to\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+    info_kcp_port=$(grep -E '^kcpBindPort\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_quic_port=$(grep -E '^quicBindPort\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
     local info_tls_cert
-    info_tls_cert=$(grep -E '^webServer\.tls\.certFile\s*=' "${cfg}" | awk -F'=' '{print $2}' | tr -d ' "')
+    info_tls_cert=$(grep -E '^webServer\.tls\.certFile\s*=' "${cfg}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
 
     local info_ip
     info_ip=$(curl -s --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}')
@@ -1104,7 +1114,11 @@ show_frps_info(){
     echo -e "Log level          : ${COLOR_GREEN}${info_log_level}${COLOR_END}"
     echo -e "Log max days       : ${COLOR_GREEN}${info_log_days}${COLOR_END}"
     echo -e "Log file           : ${COLOR_GREEN}${info_log_to:+$([ "${info_log_to}" = "/dev/null" ] && echo disable || echo enable)}${COLOR_END}"
-    echo -e "transport protocol : ${COLOR_GREEN}${info_kcp_port:+enable}${info_kcp_port:-disable}${COLOR_END}"
+    local info_transport_status="disable"
+    if { [ -n "${info_kcp_port}" ] && [ "${info_kcp_port}" != "0" ]; } || { [ -n "${info_quic_port}" ] && [ "${info_quic_port}" != "0" ]; }; then
+        info_transport_status="enable"
+    fi
+    echo -e "transport protocol : ${COLOR_GREEN}${info_transport_status}${COLOR_END}"
     echo -e "kcp bind port      : ${COLOR_GREEN}${info_kcp_port}${COLOR_END}"
     echo -e "quic bind port     : ${COLOR_GREEN}${info_quic_port}${COLOR_END}"
     echo "================================================"
@@ -1209,7 +1223,6 @@ update_program_server_frps() {
         update_config_frps
         checkos
         check_os_bit
-        fun_getVer
 
         remote_init_version=$(wget -qO- "$FRPS_INIT" | sed -n '/^version/p' | cut -d\" -f2)
         local_init_version=$(sed -n '/^version/p' "$program_init" | cut -d\" -f2)
@@ -1222,6 +1235,7 @@ update_program_server_frps() {
                     echo "Failed to download $program_name.init file!"
                     exit 1
                 else
+                    chmod +x "$program_init"
                     echo -e "${COLOR_GREEN}${program_init} Update successfully !!!${COLOR_END}"
                 fi
             fi
@@ -1242,7 +1256,7 @@ update_program_server_frps() {
             rm -f /usr/bin/$program_name "$str_program_dir/$program_name"
             fun_download_file
 
-            if [ "$OS" == 'CentOS' ]; then
+            if [[ "$OS" =~ ^(CentOS|RHEL|Fedora|Rocky|AlmaLinux)$ ]]; then
                 chmod +x "$program_init"
                 chkconfig --add "$program_name"
             else
@@ -1275,10 +1289,12 @@ fun_set_text_color
 checkos
 check_os_bit
 pre_install_packs
+frps_action="$1"
 shell_update
 
 # Initialization
 action=$1
+RET_VAL=0
 if [ -z "$action" ]; then
     fun_frps
     echo "Arguments error! [$action ]"
@@ -1288,18 +1304,23 @@ else
     case "$action" in
     install)
         pre_install_frps 2>&1 | tee /root/${program_name}-install.log
+        RET_VAL=${PIPESTATUS[0]}
         ;;
     config)
         configure_program_server_frps
+        RET_VAL=$?
         ;;
     info)
         show_frps_info
+        RET_VAL=$?
         ;;
     uninstall)
         uninstall_program_server_frps 2>&1 | tee /root/${program_name}-uninstall.log
+        RET_VAL=${PIPESTATUS[0]}
         ;;
     update)
         update_program_server_frps 2>&1 | tee /root/${program_name}-update.log
+        RET_VAL=${PIPESTATUS[0]}
         ;;
     *)
         fun_frps
@@ -1309,3 +1330,4 @@ else
         ;;
     esac
 fi
+exit ${RET_VAL}

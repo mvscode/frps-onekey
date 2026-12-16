@@ -26,10 +26,10 @@ BIN=${ProgramPath}/${NAME}
 CONFIGFILE=${ProgramPath}/frps.toml
 SCRIPTNAME=/etc/init.d/${NAME}
 version="2026"
-program_version=`${BIN} --version`
 RET_VAL=0
 
 [ -x ${BIN} ] || exit 0
+program_version=`${BIN} --version`
 strLog=""
 fun_frps()
 {
@@ -41,7 +41,7 @@ fun_frps()
 }
 
 fun_check_run(){
-    PID=`ps -ef | grep -v grep | grep -i "${BIN}" | awk '{print $2}'`
+    PID=`ps -ef | grep -v grep | grep -E "(^|[[:space:]])${BIN}([[:space:]]|$)" | awk '{print $2}'`
     if [ ! -z "$PID"  ]; then
         return 0
     else
@@ -113,16 +113,17 @@ fun_stop(){
     return 0
 }
 fun_restart(){
-    fun_stop
+    fun_stop || return 1
+    sleep 1
     fun_start
 }
 fun_status(){
-    PID=`ps -ef | grep -v grep | grep -i "${BIN}" | awk '{print $2}'`
+    PID=`ps -ef | grep -v grep | grep -E "(^|[[:space:]])${BIN}([[:space:]]|$)" | awk '{print $2}'`
     if [ ! -z "$PID" ]; then
         echo "${ProgramName} (pid $PID) is running..."
     else
         echo "${ProgramName} is stopped"
-        exit 0
+        return 1
     fi
 }
 checkos(){
@@ -164,21 +165,21 @@ fun_info(){
     local info_tcp_mux info_max_pool info_log_level info_log_days info_log_to
     local info_kcp_port info_quic_port
 
-    info_bind_port=$(grep -E '^bindPort\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_vhost_http=$(grep -E '^vhostHTTPPort\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_vhost_https=$(grep -E '^vhostHTTPSPort\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_dashboard_port=$(grep -E '^webServer\.port\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_dashboard_user=$(grep -E '^webServer\.user\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' "')
-    info_dashboard_pwd=$(grep -E '^webServer\.password\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' "')
-    info_token=$(grep -E '^auth\.token\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' "')
-    info_subdomain=$(grep -E '^subDomainHost\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' "')
-    info_tcp_mux=$(grep -E '^transport\.tcpMux\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_max_pool=$(grep -E '^transport\.maxPoolCount\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_log_level=$(grep -E '^log\.level\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' "')
-    info_log_days=$(grep -E '^log\.maxDays\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_log_to=$(grep -E '^log\.to\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' "')
-    info_kcp_port=$(grep -E '^kcpBindPort\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' ')
-    info_quic_port=$(grep -E '^quicBindPort\s*=' "${CONFIGFILE}" | awk -F'=' '{print $2}' | tr -d ' ')
+    info_bind_port=$(grep -E '^bindPort\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_vhost_http=$(grep -E '^vhostHTTPPort\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_vhost_https=$(grep -E '^vhostHTTPSPort\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_dashboard_port=$(grep -E '^webServer\.port\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_dashboard_user=$(grep -E '^webServer\.user\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+    info_dashboard_pwd=$(grep -E '^webServer\.password\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+    info_token=$(grep -E '^auth\.token\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+    info_subdomain=$(grep -E '^subDomainHost\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+    info_tcp_mux=$(grep -E '^transport\.tcpMux\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_max_pool=$(grep -E '^transport\.maxPoolCount\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_log_level=$(grep -E '^log\.level\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+    info_log_days=$(grep -E '^log\.maxDays\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_log_to=$(grep -E '^log\.to\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+    info_kcp_port=$(grep -E '^kcpBindPort\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    info_quic_port=$(grep -E '^quicBindPort\s*=' "${CONFIGFILE}" | cut -d'=' -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
 
     local info_ip
     info_ip=$(curl -s --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}')
@@ -197,7 +198,11 @@ fun_info(){
     echo "Log level          : ${info_log_level}"
     echo "Log max days       : ${info_log_days}"
     echo "Log file           : ${info_log_to:+$([ "${info_log_to}" = "/dev/null" ] && echo disable || echo enable)}"
-    echo "transport protocol : ${info_kcp_port:+enable}${info_kcp_port:-disable}"
+    local info_transport_status="disable"
+    if { [ -n "${info_kcp_port}" ] && [ "${info_kcp_port}" != "0" ]; } || { [ -n "${info_quic_port}" ] && [ "${info_quic_port}" != "0" ]; }; then
+        info_transport_status="enable"
+    fi
+    echo "transport protocol : ${info_transport_status}"
     echo "kcp bind port      : ${info_kcp_port}"
     echo "quic bind port     : ${info_quic_port}"
     echo "================================================"
@@ -227,15 +232,19 @@ case "${arg1}" in
     ;;
     info|[Ii][Nn][Ff][Oo])
         fun_info
+        RET_VAL=$?
     ;;
     [vV][eE][rR][sS][iI][oO][nN]|-[vV][eE][rR][sS][iI][oO][nN]|--[vV][eE][rR][sS][iI][oO][nN]|-[vV]|--[vV])
         fun_version
+        RET_VAL=$?
     ;;
     [Cc]|[Cc][Oo][Nn][Ff]|[Cc][Oo][Nn][Ff][Ii][Gg]|-[Cc]|-[Cc][Oo][Nn][Ff]|-[Cc][Oo][Nn][Ff][Ii][Gg]|--[Cc]|--[Cc][Oo][Nn][Ff]|--[Cc][Oo][Nn][Ff][Ii][Gg])
         fun_config
+        RET_VAL=$?
     ;;
     [Hh]|[Hh][Ee][Ll][Pp]|-[Hh]|-[Hh][Ee][Ll][Pp]|--[Hh]|--[Hh][Ee][Ll][Pp])
         fun_help
+        RET_VAL=$?
     ;;
     *)
         fun_frps
