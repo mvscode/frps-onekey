@@ -52,6 +52,37 @@ chmod 700 ./install-frps.sh
 Usage: /etc/init.d/frps {start|stop|restart|status|config|info|version}
 ```
 
+常用管理命令：
+
+```Bash
+/etc/init.d/frps start
+/etc/init.d/frps stop
+/etc/init.d/frps restart
+/etc/init.d/frps status
+/etc/init.d/frps info
+/etc/init.d/frps config
+/etc/init.d/frps version
+```
+
+服务配置文件位于 `/usr/local/frps/frps.toml`；修改后需重启服务：
+
+```Bash
+/etc/init.d/frps config
+/etc/init.d/frps restart
+```
+
+### Interactive configuration（交互式配置）
+
+安装脚本会提供以下可选配置：
+
+- **SSH Tunnel Gateway**：默认关闭，可设置监听端口（默认 `2200`）、私钥文件及授权密钥文件。私钥路径留空时由 frps 自动生成。
+- **Dashboard HTTPS**：默认关闭。可填写证书和私钥路径；证书或私钥不存在时，可选择自动生成有效期为 10 年的自签名证书。
+- **服务启动检查**：启动前会验证 Dashboard TLS 证书和私钥是否存在，启动失败时会输出启动日志。
+- **配置面板**：使用 `info` 命令查看端口、令牌、日志、传输协议、Dashboard 地址及登录信息。
+- **日志选项**：支持 `info`、`warn`、`error`、`debug`、`trace` 日志级别，以及启用或禁用日志文件。
+
+启用 Dashboard HTTPS 后，脚本和配置面板会显示 `https://` 地址。
+
 ### GitHub Actions release sync
 
 - Workflow: `.github/workflows/sync-frp-releases.yml`
